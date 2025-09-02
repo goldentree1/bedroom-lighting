@@ -5,8 +5,11 @@ struct Settings
 {
   uint32_t sanity = 0xDEADBEEF;
   bool lampOn = false;
-  int ledStripBrightness = 0; // 0 - 256 analog input
+  int lampOnLastChange = 0;
+  int ledStripBrightness = 0; // 0 - 255
 };
+
+void setLedStripBrightnessFromAnalog(Settings *s, int analogReading);
 
 // settings storage object
 Settings settings;
@@ -19,23 +22,6 @@ int pin_Microphone = A4;
 // outputs
 int pin_lampRelay = 7;   // relay for main lamp
 int pin_ledStripPWM = 9; // pwm for led strip brightness lvl
-
-// bool clapTriggered = false;
-// int threshold = 170;
-// unsigned long lastClapTime = 0;
-// const unsigned long minInterval = 300; // ms
-// const unsigned long maxInterval = 800; // ms
-
-// int readMicSmooth()
-// {
-//   const int samples = 10;
-//   int sum = 0;
-//   for (int i = 0; i < samples; i++)
-//   {
-//     sum += analogRead(pin_Microphone);
-//   }
-//   return sum / samples;
-// }
 
 void setup()
 {
@@ -72,47 +58,23 @@ void setup()
 void loop()
 {
   int ledStripPotentiometerReading = analogRead(pin_ledStripPotentiometer);
-  int ledStripBrightness = 255 - map(ledStripPotentiometerReading, 0, 1023, 0, 255);
-  settings.ledStripBrightness = ledStripBrightness < 20 ? 0 : ledStripBrightness;
+  setLedStripBrightnessFromAnalog(&settings, ledStripPotentiometerReading);
   analogWrite(pin_ledStripPWM, settings.ledStripBrightness);
-
+  Serial.println(millis());
   if (digitalRead(pin_lampButton))
   {
-    Serial.println("Lamp toggle pressed");
     delay(500);
+    Serial.println("Lamp toggle pressed");
     settings.lampOn = !settings.lampOn;
     digitalWrite(pin_lampRelay, settings.lampOn);
     EEPROM.put(0, settings);
   }
-  delay(100);
+  delay(40);
 }
 
-// int micReading = readMicSmooth();
-
-// Serial.println(micReading);
-
-//   // Clap detection
-//   if (micReading > threshold && !clapTriggered) {
-//     clapTriggered = true;
-//     unsigned long now = millis();
-
-//     Serial.println("clap 1");
-//     // settings.lampOn = !settings.lampOn;
-//     //   digitalWrite(pin_lampRelay, settings.lampOn);
-
-//     if (now - lastClapTime >= minInterval && now - lastClapTime <= maxInterval) {
-//       // double clap detected
-//       Serial.println("Double clap detected!");
-//       // perform action, e.g., toggle lamp
-//       settings.lampOn = !settings.lampOn;
-//       digitalWrite(pin_lampRelay, settings.lampOn);
-//     }
-
-//     // update last clap time
-//     lastClapTime = now;
-//   }
-
-//   // Reset trigger when signal drops below threshold
-//   if (micReading < threshold) {
-//     clapTriggered = false;
-//   }
+void setLedStripBrightnessFromAnalog(Settings *s, int analogReading)
+{
+  int brightness = 255 - map(analogReading, 0, 1023, 0, 255);
+  if(brightness < 20) brightness = 0; // stop PWM flickering
+  s->ledStripBrightness = brightness;
+}
